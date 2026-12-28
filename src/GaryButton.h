@@ -5,7 +5,8 @@
 //
 //   GaryButton       one debounced button with onPress / onRelease / onLongPress
 //   GaryButtonBank   many buttons, plus "layers" (button-press calls them universes):
-//                    the same physical button does a different thing per layer
+//                    the same physical button does a different thing per layer.
+//                    GaryButtonBank(false) makes every button active-high (external pull-down).
 //   GaryKeypad       matrix keypad scanner with per-key debounce
 //
 // Wiring: the default is active-low with INPUT_PULLUP (button between pin and GND).
@@ -85,7 +86,8 @@ class GaryButtonBank {
   typedef std::function<void()> Action;
   typedef std::function<void(uint8_t pin, uint8_t layer)> AnyHandler;
 
-  GaryButtonBank() : _layer(1) {}
+  // activeLow=true: buttons wired to GND with INPUT_PULLUP. false: active-high with an external pull-down.
+  explicit GaryButtonBank(bool activeLow = true) : _layer(1), _activeLow(activeLow) {}
   ~GaryButtonBank() {
     for (size_t i = 0; i < _entries.size(); i++) delete _entries[i];
   }
@@ -99,13 +101,19 @@ class GaryButtonBank {
   GaryButtonBank& bind(uint8_t pin, uint8_t layer, const Action& action, unsigned long debounceMs = 50) {
     Entry* e = find(pin);
     if (!e) {
-      e = new Entry(pin, debounceMs);
+      e = new Entry(pin, debounceMs, _activeLow);
       _entries.push_back(e);
       uint8_t p = pin;
       e->button.onPress([this, p]() { pressed(p); });
     }
     e->actions[layer] = action;
     return *this;
+  }
+
+  // This button does nothing on `layer`, and does not fall back to its "any layer" action either.
+  // onAnyPress still sees the press (for logging).
+  GaryButtonBank& bindNone(uint8_t pin, uint8_t layer, unsigned long debounceMs = 50) {
+    return bind(pin, layer, Action(), debounceMs);
   }
 
   // Same action on every layer (use layer 0 as "any").
@@ -122,7 +130,8 @@ class GaryButtonBank {
     }, debounceMs);
   }
 
-  // Called for every press, after the layer's action. Handy for logging.
+  // Called for every press of an action button, after the layer's action. Layer-switch
+  // buttons do not trigger it. Handy for logging.
   void onAnyPress(const AnyHandler& cb) { _any = cb; }
 
   void setLayer(uint8_t layer) { _layer = layer; }
@@ -145,7 +154,7 @@ class GaryButtonBank {
   struct Entry {
     GaryButton button;
     std::map<uint8_t, Action> actions;
-    Entry(uint8_t pin, unsigned long ms) : button(pin, ms) {}
+    Entry(uint8_t pin, unsigned long ms, bool activeLow) : button(pin, ms, activeLow) {}
   };
 
   Entry* find(uint8_t pin) {
@@ -158,8 +167,12 @@ class GaryButtonBank {
     Entry* e = find(pin);
     if (!e) return;
     // Layer switches (255) always apply. Otherwise the current layer wins, then "any" (0).
-    std::map<uint8_t, Action>::iterator it = e->actions.find(255);
-    if (it == e->actions.end()) it = e->actions.find(_layer);
+    std::map<uint8_t, Action>::iterator sw = e->actions.find(255);
+    if (sw != e->actions.end()) {
+      if (sw->second) sw->second();
+      return;  // a layer switch is not an action press
+    }
+    std::map<uint8_t, Action>::iterator it = e->actions.find(_layer);
     if (it == e->actions.end()) it = e->actions.find(0);
     if (it != e->actions.end() && it->second) it->second();
     if (_any) _any(pin, _layer);
@@ -167,6 +180,7 @@ class GaryButtonBank {
 
   std::vector<Entry*> _entries;
   uint8_t _layer;
+  bool _activeLow;
   AnyHandler _any;
 };
 

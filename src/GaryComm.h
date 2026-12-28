@@ -62,6 +62,9 @@ class GaryComm {
   }
   bool broadcast(const GaryMessage& msg) { return tell(GaryMac::broadcast(), msg); }
 
+  // Send text as is, with no TYPE|COMMAND|DATA structure (for free-form lines such as logs).
+  bool tellRaw(const char* peer, const char* text);
+
   // --- Receiving ------------------------------------------------------------------------
   // Called for every message, before the router. Use the router for per-type handlers.
   void onReceive(const ReceiveCallback& cb) { _onReceive = cb; }

@@ -59,6 +59,22 @@ class GaryDmxMap {
 
   void setMinInterval(unsigned long ms) { _minInterval = ms; }
 
+  // Record a value without calling any handler. Use it to start in sync with a source you
+  // do not want to replay (for example, a DMX console that is already at some levels).
+  void seed(int channel, int value) {
+    if (!inRange(channel)) return;
+    _frame[channel] = (uint8_t)(value < 0 ? 0 : value > 255 ? 255 : value);
+    _known[channel] = true;
+  }
+  void seedFrame(const uint8_t* frame, size_t size) {
+    size_t top = size < (size_t)(kMaxChannels + 1) ? size : (size_t)(kMaxChannels + 1);
+    for (size_t ch = 1; ch < top; ch++) seed((int)ch, frame[ch]);
+  }
+
+  // The first frame passed to ingest() only seeds the map; handlers fire from the second frame on.
+  // Off by default, which keeps the 1.0 behavior (every channel counts as changed on the first frame).
+  void setSilentFirstFrame(bool on) { _silentFirst = on; }
+
   // Set one channel. Returns true if the value changed.
   bool update(int channel, int value) {
     if (!inRange(channel)) return false;
@@ -86,6 +102,11 @@ class GaryDmxMap {
       if (!_throttleArmed && now - _lastFrame < _minInterval) return -1;
       _throttleArmed = false;
       _lastFrame = now;
+    }
+    if (_silentFirst && !_firstDone) {
+      _firstDone = true;
+      seedFrame(frame, size);
+      return 0;
     }
     int changes = 0;
     size_t top = size < (size_t)(kMaxChannels + 1) ? size : (size_t)(kMaxChannels + 1);
@@ -144,6 +165,8 @@ class GaryDmxMap {
   unsigned long _lastFrame;
   bool _throttleArmed;
   unsigned long _minInterval;
+  bool _silentFirst = false;
+  bool _firstDone = false;
 };
 
 #endif  // GARY_DMX_H

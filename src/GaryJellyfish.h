@@ -80,6 +80,7 @@ class GaryAlternate : public GaryEffect {
  public:
   GaryAlternate(const GarySegment& a, const GarySegment& b, CRGB color, unsigned long periodMs)
       : _a(a), _b(b), _color(color), _tick(periodMs), _first(true) {}
+  void setColor(CRGB c) { _color = c; }      // takes effect on the next flip
   void begin(CRGB* leds, uint16_t n) override {
     fill_solid(leds, n, CRGB::Black);
     _first = true;
@@ -105,6 +106,7 @@ class GaryChase : public GaryEffect {
  public:
   GaryChase(const GarySegment& seg, CRGB base, CRGB dot, unsigned long periodMs)
       : _seg(seg), _base(base), _dot(dot), _tick(periodMs), _pos(0) {}
+  void setColors(CRGB base, CRGB dot) { _base = base; _dot = dot; }  // applied on the next begin()
   void begin(CRGB* leds, uint16_t n) override {
     fill_solid(leds, n, CRGB::Black);
     _seg.fill(leds, n, _base);
@@ -173,6 +175,7 @@ class GaryJellyfish {
 
   // Call after FastLED.addLeds<>(). milliamps > 0 enables FastLED's power limiter at 5 V.
   void begin(uint8_t brightness = 50, uint16_t milliamps = 0) {
+    _defaultBrightness = brightness;
     FastLED.setBrightness(brightness);
     if (milliamps) FastLED.setMaxPowerInVoltsAndMilliamps(5, milliamps);
     clear();
@@ -239,9 +242,16 @@ class GaryJellyfish {
     _dirty = false;
   }
 
-  // When the mood becomes `name`, switch to `fx`.
-  void bindMood(GaryMood& mood, const char* name, GaryEffect* fx) {
-    mood.add(name, GaryMood::Hooks([this, fx]() { setEffect(fx); }));
+  // When the mood becomes `name`, switch to `fx`. With brightness >= 0 the mood also sets that
+  // brightness on entry and restores the begin() brightness on exit, so each mood can have its own.
+  void bindMood(GaryMood& mood, const char* name, GaryEffect* fx, int brightness = -1) {
+    GaryMood::Hook enter = [this, fx, brightness]() {
+      if (brightness >= 0) FastLED.setBrightness((uint8_t)brightness);
+      setEffect(fx);
+    };
+    GaryMood::Hook leave;
+    if (brightness >= 0) leave = [this]() { FastLED.setBrightness(_defaultBrightness); };
+    mood.add(name, GaryMood::Hooks(enter, nullptr, leave));
   }
 
  private:
@@ -249,6 +259,7 @@ class GaryJellyfish {
   uint16_t _n;
   GaryEffect* _fx;
   bool _dirty;
+  uint8_t _defaultBrightness = 50;
 };
 
 #endif  // GARY_JELLYFISH_H

@@ -9,7 +9,9 @@
 //   router.on("SCOREBOARD", "SET_FROM_JSON", handler, 100);   // at most once per 100 ms
 //   router.onUnhandled([](const GaryMessage& m, const GaryMac&) { ... });
 //
-// Lookup order: (type, command) first, then (type) alone, then onUnhandled.
+// Lookup order: routes for (type, command) first; if none match, routes for (type) alone;
+// if none match, onUnhandled. Every route in the winning group runs, in the order they were
+// registered, so two on("AUDIO", ...) handlers both fire.
 // Type and command compare case-insensitively, so "KAREN|Rainbow" matches "rainbow".
 
 #include <functional>
@@ -41,31 +43,31 @@ class GaryRouter {
 
   // Returns true if a route matched (even if its throttle swallowed the call).
   bool dispatch(const GaryMessage& msg, const GaryMac& from) {
-    Route* typeOnly = nullptr;
+    bool matched = false;
     for (size_t i = 0; i < _routes.size(); i++) {
       Route& r = _routes[i];
-      if (!equalsIgnoreCase(r.type, msg.type)) continue;
-      if (r.hasCommand) {
-        if (equalsIgnoreCase(r.command, msg.command)) return fire(r, msg, from);
-      } else if (!typeOnly) {
-        typeOnly = &r;
+      if (r.hasCommand && equalsIgnoreCase(r.type, msg.type) && equalsIgnoreCase(r.command, msg.command)) {
+        matched = true;
+        fire(r, msg, from);
       }
     }
-    if (typeOnly) return fire(*typeOnly, msg, from);
-    if (_unhandled) {
-      _unhandled(msg, from);
+    if (matched) return true;
+    for (size_t i = 0; i < _routes.size(); i++) {
+      Route& r = _routes[i];
+      if (!r.hasCommand && equalsIgnoreCase(r.type, msg.type)) {
+        matched = true;
+        fire(r, msg, from);
+      }
     }
+    if (matched) return true;
+    if (_unhandled) _unhandled(msg, from);
     return false;
   }
 
   size_t routeCount() const { return _routes.size(); }
 
   static bool equalsIgnoreCase(const std::string& a, const std::string& b) {
-    if (a.size() != b.size()) return false;
-    for (size_t i = 0; i < a.size(); i++) {
-      if (lower(a[i]) != lower(b[i])) return false;
-    }
-    return true;
+    return GaryMessage::equalsIgnoreCase(a, b);
   }
 
  private:
@@ -91,13 +93,10 @@ class GaryRouter {
     return *this;
   }
 
-  bool fire(Route& r, const GaryMessage& msg, const GaryMac& from) {
-    if (r.throttled && !r.throttle.trigger()) return true;
+  void fire(Route& r, const GaryMessage& msg, const GaryMac& from) {
+    if (r.throttled && !r.throttle.trigger()) return;
     if (r.handler) r.handler(msg, from);
-    return true;
   }
-
-  static char lower(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c; }
 
   std::vector<Route> _routes;
   Handler _unhandled;

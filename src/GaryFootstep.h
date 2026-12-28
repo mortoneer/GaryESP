@@ -20,6 +20,7 @@
 
 #include <Arduino.h>
 #include <stdio.h>
+#include <functional>
 
 class GaryFootstep {
  public:
@@ -42,6 +43,9 @@ class GaryFootstep {
     reset();
   }
 
+  // Called once each time the baseline has been learned (after construction, and after reset()).
+  void onCalibrated(const std::function<void(int baseline)>& cb) { _onCalibrated = cb; }
+
   // Feed one reading. Returns true on the reading where a step lands.
   bool update(int reading) {
     switch (_state) {
@@ -51,6 +55,7 @@ class GaryFootstep {
           _baseline = (float)_sum / (float)_count;
           _state = PLANTED;
           recomputeThresholds();
+          if (_onCalibrated) _onCalibrated((int)_baseline);
         }
         return false;
 
@@ -135,6 +140,7 @@ class GaryFootstep {
   int _planted;
   int _lifted;
   unsigned long _lastStep;
+  std::function<void(int)> _onCalibrated;
 };
 
 #endif  // GARY_FOOTSTEP_H

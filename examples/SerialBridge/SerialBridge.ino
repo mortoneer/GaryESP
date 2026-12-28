@@ -20,8 +20,9 @@ void setup() {
   comm.begin("AudioListenerSerial", "Serial Trigger Controller");
   console.attach(Serial);
   GaryRelay::serialToNow(console, comm);                   // host -> radio
-  GaryRelay::nowToSerial(comm.router(), Serial, "AUDIO");  // radio -> host
-  comm.router().on("AUDIO", [](const GaryMessage&, const GaryMac&) { led.pulse(20); });
+  // radio -> host: only AUDIO|TRIGGER, at most one line per 100 ms, always "AUDIO|TRIGGER|<effect>"
+  GaryRelay::nowToSerial(comm.router(), Serial, "AUDIO", "TRIGGER", 100, /*padFields=*/true);
+  comm.router().on("AUDIO", "TRIGGER", [](const GaryMessage&, const GaryMac&) { led.pulse(20); });  // both routes run
 }
 
 void loop() {

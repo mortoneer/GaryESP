@@ -66,10 +66,26 @@ struct GaryMessage {
     return s;
   }
 
+  // Always three fields: "TYPE|COMMAND|DATA", even when the last ones are empty
+  // ("AUDIO|TRIGGER|"). For hosts that match on the trailing delimiter.
+  std::string toStringFull() const { return type + "|" + command + "|" + data; }
+
   bool fits() const { return toString().size() <= kMaxPayload; }
 
-  bool is(const char* t) const { return type == t; }
-  bool is(const char* t, const char* c) const { return type == t && command == c; }
+  // Type and command compare case-insensitively, the same as GaryRouter.
+  bool is(const char* t) const { return equalsIgnoreCase(type, t); }
+  bool is(const char* t, const char* c) const { return equalsIgnoreCase(type, t) && equalsIgnoreCase(command, c); }
+
+  static bool equalsIgnoreCase(const std::string& a, const std::string& b) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); i++) {
+      char x = a[i], y = b[i];
+      if (x >= 'A' && x <= 'Z') x = (char)(x - 'A' + 'a');
+      if (y >= 'A' && y <= 'Z') y = (char)(y - 'A' + 'a');
+      if (x != y) return false;
+    }
+    return true;
+  }
 
   // Numeric helpers. Return fallback if the field is empty or not a number.
   long commandInt(long fallback = 0) const { return toInt(command, fallback); }

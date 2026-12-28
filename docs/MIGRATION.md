@@ -4,6 +4,11 @@ The pre-1.0 libraries were `GaryComm` 0.5, `GaryTimer`/`GaryThrottle`/`GaryDebou
 
 ## 1. Swap the library
 
+Remove the old `lib_extra_dirs` line. The old `lib/` folder and GaryESP both provide `GaryComm.h`,
+so keeping both makes the build pick one at random. If your old path no longer exists (for example on
+a new machine), the project fails with `GaryComm.h: No such file`. That is the same problem from the
+other side.
+
 `platformio.ini`:
 
 ```diff
@@ -53,7 +58,9 @@ Includes:
 5. **Unknown peers are an error.** `comm.tell("typo", ...)` logs and returns `false`; it does not send.
 6. **No blocking retries on success.** Retries (default 3, 50 ms apart) only happen when
    `esp_now_send` itself returns an error.
-7. `GaryHub` (EEPROM device list) is replaced by `GaryTown`. Its `HELLO|<mac>` handshake is replaced by
+7. **Router groups.** Since 1.1, if several routes match a message at the same level (for example two
+   `on("AUDIO", ...)` handlers), all of them run. In 1.0 only the first did.
+8. `GaryHub` (EEPROM device list) is replaced by `GaryTown`. Its `HELLO|<mac>` handshake is replaced by
    `GaryTrail` heartbeats and `GaryTown::touch`, which runs on every received message.
 
 ## 4. Worked example: on-air-sign

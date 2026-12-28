@@ -54,6 +54,8 @@ struct GaryMac {
     return s;
   }
 
+  std::string toString(bool upper = true) const { return str(upper); }
+
   bool isBroadcast() const {
     for (int i = 0; i < 6; i++)
       if (b[i] != 0xFF) return false;

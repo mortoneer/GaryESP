@@ -10,6 +10,9 @@
 //
 //   GaryRelay::nowToSerial(comm.router(), Serial, "AUDIO");
 //       ESP-NOW "AUDIO|TRIGGER|squid.wav"  ->  one line on Serial: AUDIO|TRIGGER|squid.wav
+//   GaryRelay::nowToSerial(comm.router(), Serial, "AUDIO", "TRIGGER", 100, true);
+//       only the TRIGGER command, at most one line per 100 ms, and always three fields
+//       ("AUDIO|TRIGGER|" even when there is no effect name)
 //
 // The MAC in RELAY may also be a town name ("karen").
 
@@ -39,11 +42,19 @@ class GaryRelay {
                });
   }
 
-  // Print every message of `type` as a single line on `out`. The line is the original wire
-  // format, so host software can split on '|'.
-  static void nowToSerial(GaryRouter& router, Stream& out, const char* type) {
+  // Print each message of `type` as a single line on `out`, in the wire format, so host software
+  // can split on '|'.
+  //   command     only this command (nullptr = every command of the type)
+  //   throttleMs  drop lines arriving faster than this (0 = no limit)
+  //   padFields   always print TYPE|COMMAND|DATA, keeping the trailing '|' when DATA is empty
+  static void nowToSerial(GaryRouter& router, Stream& out, const char* type, const char* command = nullptr,
+                          unsigned long throttleMs = 0, bool padFields = false) {
     Stream* s = &out;
-    router.on(type, [s](const GaryMessage& m, const GaryMac&) { s->println(m.toString().c_str()); });
+    GaryRouter::Handler h = [s, padFields](const GaryMessage& m, const GaryMac&) {
+      s->println((padFields ? m.toStringFull() : m.toString()).c_str());
+    };
+    if (command) router.on(type, command, h, throttleMs);
+    else router.on(type, h, throttleMs);
   }
 };
 

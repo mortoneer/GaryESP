@@ -290,3 +290,60 @@ TEST(trail_parse) {
   CHECK_EQ(status, std::string("BLOWING_BUBBLES"));
   CHECK(!GaryTrail::parse(GaryMessage::parse("KAREN|quiet"), dev, status));
 }
+
+// ---- 1.1.0 additions ---------------------------------------------------------------------
+
+TEST(router_runs_every_route_in_the_matching_group) {
+  GaryRouter r;
+  std::string log;
+  r.on("AUDIO", [&](const GaryMessage&, const GaryMac&) { log += "print;"; });
+  r.on("AUDIO", [&](const GaryMessage&, const GaryMac&) { log += "led;"; });
+  CHECK(r.dispatch(GaryMessage::parse("AUDIO|TRIGGER"), GaryMac()));
+  CHECK_EQ(log, std::string("print;led;"));
+}
+
+TEST(router_exact_group_hides_type_group_but_runs_all_exact) {
+  GaryRouter r;
+  std::string log;
+  r.on("A", "x", [&](const GaryMessage&, const GaryMac&) { log += "e1;"; });
+  r.on("A", "x", [&](const GaryMessage&, const GaryMac&) { log += "e2;"; });
+  r.on("A", [&](const GaryMessage&, const GaryMac&) { log += "type;"; });
+  r.dispatch(GaryMessage::parse("A|x"), GaryMac());
+  CHECK_EQ(log, std::string("e1;e2;"));
+  log.clear();
+  r.dispatch(GaryMessage::parse("A|y"), GaryMac());
+  CHECK_EQ(log, std::string("type;"));
+}
+
+TEST(router_throttle_is_per_route_when_several_match) {
+  GaryRouter r;
+  int fast = 0, slow = 0;
+  r.on("A", [&](const GaryMessage&, const GaryMac&) { fast++; });
+  r.on("A", [&](const GaryMessage&, const GaryMac&) { slow++; }, 100);
+  GaryMessage m = GaryMessage::parse("A");
+  r.dispatch(m, GaryMac());
+  stubAdvance(10);
+  r.dispatch(m, GaryMac());
+  CHECK_EQ(fast, 2);
+  CHECK_EQ(slow, 1);
+}
+
+TEST(message_is_ignores_case_like_the_router) {
+  GaryMessage m = GaryMessage::parse("dmx|Next|1");
+  CHECK(m.is("DMX"));
+  CHECK(m.is("DMX", "NEXT"));
+  CHECK(!m.is("DMX", "prev"));
+}
+
+TEST(message_to_string_full_keeps_trailing_delimiters) {
+  CHECK_EQ(GaryMessage::parse("AUDIO|TRIGGER").toStringFull(), std::string("AUDIO|TRIGGER|"));
+  CHECK_EQ(GaryMessage::parse("AUDIO|TRIGGER|x.wav").toStringFull(), std::string("AUDIO|TRIGGER|x.wav"));
+  CHECK_EQ(GaryMessage::parse("PING").toStringFull(), std::string("PING||"));
+}
+
+TEST(mac_to_string_matches_str) {
+  GaryMac m;
+  GaryMac::parse("aa:bb:cc:00:00:01", m);
+  CHECK_EQ(m.toString(), m.str());
+  CHECK_EQ(m.toString(false), std::string("aa:bb:cc:00:00:01"));
+}

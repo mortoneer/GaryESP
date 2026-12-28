@@ -39,6 +39,10 @@ void setup() {
   buttons.bind(27, 1, send("bubbles", "BUBBLES", "STOP_BLOWING"), 100);
   buttons.bind(33, 1, send("bubbles", "BUBBLES", "START_BLOWING"), 200);
 
+  // Explicitly nothing on layer 2 (and no fallback), but the press is still logged below.
+  buttons.bindNone(27, 2);
+  buttons.bindNone(33, 2);
+
   // Log every press to the audio player, like the original did.
   buttons.onAnyPress([](uint8_t pin, uint8_t layer) {
     char line[64];

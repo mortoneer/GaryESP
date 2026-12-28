@@ -32,6 +32,7 @@
 // is a substitute for keeping the bridge off networks you do not control.
 
 #include <Arduino.h>
+#include <functional>
 #include <AsyncTCP.h>
 #include <ESPAsyncWebServer.h>
 #include <WiFi.h>
@@ -52,6 +53,12 @@ class GaryBubbleBus {
   }
   void setAllowOrigin(const char* origin) { _origin = origin; }
 
+  // Hide the access point's SSID (clients must type the network name). Call before begin().
+  void setHiddenSsid(bool hidden) { _hidden = hidden; }
+
+  // Called from loop() each time a queued message is sent, e.g. to blink an LED.
+  void onRelay(const std::function<void(const char* target, const char* payload)>& cb) { _onRelay = cb; }
+
   // Starts the access point (password must be 8+ characters) and the HTTP server.
   bool begin(const char* ssid, const char* password, uint8_t channel = 1) {
     if (!password || strlen(password) < 8) {
@@ -59,7 +66,7 @@ class GaryBubbleBus {
       return false;
     }
     // Keep the AP on the ESP-NOW channel or the radio will hop between them.
-    if (!WiFi.softAP(ssid, password, channel, false)) {
+    if (!WiFi.softAP(ssid, password, channel, _hidden)) {
       GARY_LOGE("BubbleBus", "softAP failed");
       return false;
     }
@@ -129,7 +136,10 @@ class GaryBubbleBus {
         due = true;
       }
       portEXIT_CRITICAL(&_mux);
-      if (due) _comm.tell(copy.target, GaryMessage::parse(std::string(copy.payload)));
+      if (due) {
+        _comm.tell(copy.target, GaryMessage::parse(std::string(copy.payload)));
+        if (_onRelay) _onRelay(copy.target, copy.payload);
+      }
     }
   }
 
@@ -168,6 +178,8 @@ class GaryBubbleBus {
   AsyncWebServer _server;
   String _token;
   String _origin = "*";
+  bool _hidden = false;
+  std::function<void(const char*, const char*)> _onRelay;
   uint8_t _repeats;
   unsigned long _gapMs;
   Slot _slots[kSlots];

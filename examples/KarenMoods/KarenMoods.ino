@@ -36,7 +36,7 @@ void setup() {
 
   fish.bindMood(mood, "quiet", &quietFx);
   fish.bindMood(mood, "talking", &talkFx);
-  fish.bindMood(mood, "yelling", &yellFx);
+  fish.bindMood(mood, "yelling", &yellFx, 90);   // yelling is brighter; other moods restore 50
   fish.bindMood(mood, "rainbow", &rainbowFx);
   mood.add("off", GaryMood::Hooks([]() { fish.clear(); }));
   mood.onChange([](const std::string& from, const std::string& to) {

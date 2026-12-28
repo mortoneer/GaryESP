@@ -179,6 +179,20 @@ bool GaryComm::tell(const GaryMac& mac, const GaryMessage& msg) {
   return sendRaw(mac.b, reinterpret_cast<const uint8_t*>(wire.data()), wire.size());
 }
 
+bool GaryComm::tellRaw(const char* peer, const char* text) {
+  GaryMac mac;
+  if (!_town.resolve(peer, mac)) {
+    GARY_LOGE(TAG, "unknown peer '%s' (not a town name or MAC)", peer);
+    return false;
+  }
+  size_t len = strlen(text);
+  if (len > GaryMessage::kMaxPayload) {
+    GARY_LOGE(TAG, "text is %u bytes, ESP-NOW limit is %u", (unsigned)len, (unsigned)GaryMessage::kMaxPayload);
+    return false;
+  }
+  return sendRaw(mac.b, reinterpret_cast<const uint8_t*>(text), len);
+}
+
 bool GaryComm::sendMessage(const char* peerOrMac, const String& message) {
   GaryMac mac;
   if (!_town.resolve(peerOrMac, mac)) {

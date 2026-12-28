@@ -473,3 +473,96 @@ TEST(console_feedchar_assembles_lines) {
   c.feedChar('\n');
   CHECK_EQ(n, 1);
 }
+
+// ---- 1.1.0 additions ---------------------------------------------------------------------
+
+TEST(buttonbank_active_high_reads_the_pin_high) {
+  GaryButtonBank bank(false);
+  int hits = 0;
+  bank.bind(7, [&]() { hits++; });
+  // feed() takes "pressed", independent of polarity; polarity is applied when reading the pin
+  bank.feed(7, true);
+  CHECK_EQ(hits, 1);
+  digitalWrite(7, HIGH);   // wired active-high: HIGH means pressed
+  bank.begin();
+  stubAdvance(100);
+  bank.feed(7, false);
+  stubAdvance(100);
+  bank.feed(7, false);
+  bank.loop();             // loop() reads the pin through the stub: HIGH = pressed for active-high
+  CHECK_EQ(hits, 2);
+  digitalWrite(7, LOW);
+}
+
+TEST(buttonbank_bind_none_blocks_fallback_but_still_logs) {
+  GaryButtonBank bank;
+  int any = 0, anyAction = 0, logged = 0;
+  bank.bind(26, [&]() { anyAction++; });   // layer 0 = any
+  bank.bindNone(26, 2);                    // but nothing on layer 2
+  bank.onAnyPress([&](uint8_t, uint8_t) { logged++; });
+  bank.setLayer(1);
+  bank.feed(26, true);
+  CHECK_EQ(anyAction, 1);
+  bank.feed(26, false);
+  stubAdvance(100);
+  bank.feed(26, false);
+  bank.setLayer(2);
+  bank.feed(26, true);
+  CHECK_EQ(anyAction, 1);   // layer 2 explicitly does nothing
+  CHECK_EQ(logged, 2);      // both presses were still reported
+  (void)any;
+}
+
+TEST(buttonbank_layer_switch_does_not_fire_any_press) {
+  GaryButtonBank bank;
+  int logged = 0, switched = 0;
+  bank.bindLayerSwitch(13, 2, [&](uint8_t) { switched++; });
+  bank.onAnyPress([&](uint8_t, uint8_t) { logged++; });
+  bank.feed(13, true);
+  CHECK_EQ(switched, 1);
+  CHECK_EQ(logged, 0);
+  CHECK_EQ(bank.layer(), 2);
+}
+
+TEST(dmx_seed_records_values_without_firing) {
+  GaryDmxMap dmx;
+  int fired = 0;
+  dmx.level(5, [&](int) { fired++; });
+  dmx.seed(5, 120);
+  CHECK_EQ(fired, 0);
+  CHECK_EQ(dmx.value(5), 120);
+  dmx.update(5, 120);   // unchanged from the seed
+  CHECK_EQ(fired, 0);
+  dmx.update(5, 121);
+  CHECK_EQ(fired, 1);
+}
+
+TEST(dmx_silent_first_frame_avoids_the_startup_burst) {
+  GaryDmxMap dmx;
+  dmx.setSilentFirstFrame(true);
+  std::vector<int> chans;
+  dmx.range(1, 512, [&](int ch, int) { chans.push_back(ch); });
+  uint8_t frame[20] = {0};
+  frame[5] = 10;
+  CHECK_EQ(dmx.ingest(frame, 20), 0);   // seeded, nothing fired
+  CHECK(chans.empty());
+  CHECK_EQ(dmx.value(5), 10);
+  frame[5] = 11;
+  CHECK_EQ(dmx.ingest(frame, 20), 1);
+  CHECK_EQ(chans.size(), (size_t)1);
+}
+
+TEST(footstep_reports_when_baseline_is_learned) {
+  GaryFootstep::Config cfg;
+  cfg.calibrationSamples = 5;
+  GaryFootstep f("L", cfg);
+  int learned = -1, calls = 0;
+  f.onCalibrated([&](int b) { learned = b; calls++; });
+  calibrate(f, 2000, 5);
+  CHECK_EQ(learned, 2000);
+  CHECK_EQ(calls, 1);
+  f.reset();
+  calibrate(f, 1000, 5);
+  CHECK_EQ(learned, 1000);
+  CHECK_EQ(calls, 2);
+}
