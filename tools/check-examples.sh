@@ -18,7 +18,7 @@ for ex in $EXAMPLES; do
   libs=(--lib=.)
   case "$ex" in
     OnAirSign|KarenMoods)
-      if [ -n "${FASTLED_DIR:-}" ]; then libs+=(--lib="$FASTLED_DIR"); else libs+=(--project-option="lib_deps=fastled/FastLED"); fi ;;
+      if [ -n "${FASTLED_DIR:-}" ]; then libs+=(--lib="$FASTLED_DIR"); else libs+=(--project-option="lib_deps=fastled/FastLED@3.10.10"); fi ;;
     BubbleBusBridge)
       if [ -n "${ASYNC_DIRS:-}" ]; then for d in $ASYNC_DIRS; do libs+=(--lib="$d"); done
       else libs+=(--project-option="lib_deps=https://github.com/ESP32Async/ESPAsyncWebServer.git, https://github.com/ESP32Async/AsyncTCP.git"); fi ;;
@@ -29,6 +29,8 @@ for ex in $EXAMPLES; do
       echo ok
     else
       echo FAILED "(see /tmp/gary-ci-$ex-$board.log)"; fail=1
+      # Show why, so a CI failure is readable without downloading anything.
+      grep -E "error:|Error:|fatal error" "/tmp/gary-ci-$ex-$board.log" | head -8 | sed 's/^/    /' 
     fi
   done
 done

@@ -2,6 +2,11 @@
 #include "GaryLog.h"
 #include "GaryVersion.h"
 #include <esp_system.h>
+#if defined(__has_include)
+#if __has_include(<esp_mac.h>)
+#include <esp_mac.h>  // esp_read_mac moved here in newer ESP-IDF (Arduino-ESP32 3.x and later)
+#endif
+#endif
 
 
 void GaryShell::begin(const char* deviceName, unsigned long baud, bool banner) {

@@ -3,6 +3,11 @@
 
 #include <esp_idf_version.h>
 #include <esp_wifi.h>
+#if defined(__has_include)
+#if __has_include(<esp_mac.h>)
+#include <esp_mac.h>  // esp_read_mac moved here in newer ESP-IDF (Arduino-ESP32 3.x and later)
+#endif
+#endif
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 

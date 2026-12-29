@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.1
+
+- Fix: build error on newer Arduino-ESP32 cores (`esp_read_mac` / `ESP_MAC_WIFI_STA` not declared).
+  `GaryComm.cpp` and `GaryShell.cpp` now include `<esp_mac.h>` when it exists.
+- CI: pin FastLED to 3.10.10 for the examples (3.10.3 and 3.9.x do not build on the newest core),
+  update the GitHub actions, and print compiler errors in the log when an example fails.
+
 ## 1.1.0
 
 Fixes and additions from migrating 13 projects onto 1.0. Existing 1.0 code keeps working except
