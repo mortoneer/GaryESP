@@ -1,0 +1,50 @@
+# Publishes ./marketing to https://mortoneer.com/garyesp/ by committing it to the mortoneer/mortoneer.com repo.
+name: Publish marketing site
+
+on:
+  push:
+    branches: [main]
+    paths: ["marketing/**", ".github/workflows/publish-marketing.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: publish-marketing
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  SLUG: garyesp
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out mortoneer.com
+        uses: actions/checkout@v4
+        with:
+          repository: mortoneer/mortoneer.com
+          ssh-key: ${{ secrets.SITE_DEPLOY_KEY }}
+          path: site
+
+      - name: Copy marketing folder
+        run: |
+          mkdir -p "site/$SLUG"
+          rsync -a --delete --exclude 'build.mjs' --exclude 'pages/' --exclude 'README.md' marketing/ "site/$SLUG/"
+
+      - name: Commit and push
+        working-directory: site
+        run: |
+          git add -A "$SLUG"
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update $SLUG marketing site from ${GITHUB_REPOSITORY}@${GITHUB_SHA::7}"
+          for i in 1 2 3 4 5; do
+            git push && exit 0
+            git pull --rebase
+          done
+          exit 1
